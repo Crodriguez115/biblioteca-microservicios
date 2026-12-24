@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteca - Microservicios</title>
+<style>
+/* Paleta y tipografía general */
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#eef2f7;color:#1e293b;margin:0 auto;max-width:960px;padding:16px}
+/* Encabezado */
+h1{background:linear-gradient(135deg,#1e3a8a,#0d9488);color:#fff;padding:28px;border-radius:14px;margin:0 0 8px}
+h2{margin:0 0 14px;color:#1e3a8a;border-left:5px solid #0d9488;padding-left:10px}
+/* Tarjeta de cada microservicio */
+section{background:#fff;border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 4px 14px #0f172a14}
+/* Formularios */
+form{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+input,select{flex:1;min-width:180px;padding:10px;border:1px solid #cbd5e1;border-radius:8px}
+button{padding:10px 22px;border:0;border-radius:8px;background:#0d9488;color:#fff;font-weight:600;cursor:pointer}
+button:hover{background:#0f766e}
+/* Tablas */
+table{width:100%;border-collapse:collapse}
+th{background:#f1f5f9;text-align:left}
+td,th{padding:10px;border-bottom:1px solid #e2e8f0}
+#msg{min-height:22px;font-weight:600;color:#1e3a8a;margin:6px}
+</style>
+</head>
+<body>
+<h1>📚 Sistema de Biblioteca</h1>
+<p id="msg" role="status"></p>
+<!-- Microservicio de Usuarios -->
+<section><h2>Usuarios</h2>
+<form id="fu"><input name="nombre" placeholder="Nombre" required><input name="correo" type="email" placeholder="Correo" required><button>Registrar</button></form>
+<table id="tu"></table></section>
+<!-- Microservicio de Libros -->
+<section><h2>Libros disponibles</h2>
+<form id="fl"><input name="titulo" placeholder="Título" required><input name="autor" placeholder="Autor" required><button>Registrar</button></form>
+<table id="tl"></table></section>
+<!-- Microservicio de Préstamos -->
+<section><h2>Préstamos</h2>
+<form id="fp"><select name="usuario_id" id="su" required></select><select name="libro_id" id="sl" required></select><button>Prestar</button></form>
+<table id="tp"></table></section>
+<script>
+// Dirección de cada microservicio
+const API = {u:"http://localhost:5001/usuarios", l:"http://localhost:5002/libros", p:"http://localhost:5003/prestamos"};
+const $ = id => document.getElementById(id);
+
+// Petición a una API; lanza el mensaje de error que envía el servicio
+async function api(url, datos) {
+  const r = await fetch(url, datos && {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(datos)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+
+// Dibuja una tabla usando textContent (evita inyección de HTML)
+function tabla(id, titulos, filas) {
+  $(id).replaceChildren();
+  [titulos, ...filas].forEach((f, i) => {
+    const tr = $(id).insertRow();
+    f.forEach(v => tr.appendChild(document.createElement(i ? "td" : "th")).textContent = v);
+  });
+}
+
+// Llena una lista desplegable
+function opciones(id, texto, items, etiqueta) {
+  $(id).replaceChildren(new Option(texto, ""), ...items.map(x => new Option(etiqueta(x), x.id)));
+}
+
+// Consulta los tres servicios y actualiza la pantalla
+async function cargar() {
+  try {
+    const [u, l, p] = await Promise.all([api(API.u), api(API.l), api(API.p)]);
+    const disp = l.filter(x => x.disponible);
+    tabla("tu", ["ID","Nombre","Correo"], u.map(x => [x.id, x.nombre, x.correo]));
+    tabla("tl", ["ID","Título","Autor"], disp.map(x => [x.id, x.titulo, x.autor]));
+    tabla("tp", ["ID","Usuario","Libro","Fecha"], p.map(x => [x.id,
+      u.find(a => a.id === x.usuario_id)?.nombre, l.find(b => b.id === x.libro_id)?.titulo, x.fecha]));
+    opciones("su", "Usuario...", u, x => x.nombre);
+    opciones("sl", "Libro...", disp, x => x.titulo);
+  } catch (e) { $("msg").textContent = "Error al cargar: " + e.message; }
+}
+
+// Envío de los tres formularios
+for (const [form, url] of [["fu",API.u], ["fl",API.l], ["fp",API.p]]) {
+  $(form).onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      await api(url, Object.fromEntries(new FormData(ev.target)));
+      $("msg").textContent = "Registro guardado";
+      ev.target.reset();
+      await cargar();
+    } catch (e) { $("msg").textContent = e.message; }
+  };
+}
+cargar();
+</script>
+</body>
+</html>
